@@ -8,6 +8,34 @@ This repository contains the code and model weights for the [extended version](h
 
 
 ***
+### NICE Toolbox fork
+
+This fork makes LR-ASD installable as an inference package for [NICE Toolbox](https://github.com/OSLabTools/nicetoolbox). The original training, evaluation and demo scripts are unchanged and still run from the repository root.
+
+Install (put the CUDA build of PyTorch you need in place first; weights are not part of the package):
+```
+pip install git+https://github.com/OSLabTools/LR-ASD.git@<commit>
+```
+
+Score one face track of `T` frames at `fps`:
+```python
+from lr_asd import LRASD, crop_face, extract_mfcc, logits_to_probability, score_track, smooth_track
+
+net = LRASD.from_checkpoint("weight/pretrain_AVA.model", device="cuda")
+x, y, s = smooth_track(face_boxes)                          # (T, 4) x0, y0, x1, y1 of one track
+faces = np.stack([crop_face(frames[t], x[t], y[t], s[t]) for t in range(T)])   # BGR frames
+mfcc = extract_mfcc(audio, fps, T)                          # mono 16 kHz int16 audio of these T frames
+prob = logits_to_probability(score_track(net, faces, mfcc, fps))   # (T,) P(speaking)
+```
+
+Changes compared to upstream:
+- `pyproject.toml`: installs the packages `lr_asd` (inference API) and `lr_asd.model` (the unchanged `model/` folder, without the S3FD face detector).
+- `lr_asd/inference.py`: device-agnostic model loading (`map_location`, strict key check) and the demo's preprocessing and scoring as functions, with no extra processing. MFCC windows are scaled by `25 / fps` as in training, so videos need not be re-encoded to 25 fps. `crop_face` is the demo crop, `crop_face_tight` the AVA training crop.
+- `model/Model.py`: relative imports so the folder works as a package; `model/__init__.py` added.
+- S3FD (demo only): `np.int` replaced by `int` (removed in numpy 1.24) and `gdown --id` replaced by the positional id (removed in gdown 5).
+
+
+***
 ### Evaluate on AVA-ActiveSpeaker dataset 
 
 #### Data preparation

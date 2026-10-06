@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lr-asd"
+version = "0.1.0"
+description = "LR-ASD: Lightweight and Robust Network for Active Speaker Detection (inference package, NICE Toolbox fork)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+# torch is left unpinned on purpose: install the CUDA build you need before this package.
+dependencies = [
+    "torch",
+    "numpy",
+    "scipy",
+    "opencv-python-headless",
+    "python_speech_features",
+]
+
+# Ship only the model and the inference API. Training, evaluation and the demo
+# (S3FD face detector, scene detection) stay runnable from the repository root.
+[tool.setuptools]
+packages = ["lr_asd", "lr_asd.model"]
+
+[tool.setuptools.package-dir]
+"lr_asd" = "lr_asd"
+"lr_asd.model" = "model"

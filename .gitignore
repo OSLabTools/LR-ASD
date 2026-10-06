@@ -1,0 +1,9 @@
+# Python / packaging
+__pycache__/
+*.egg-info/
+build/
+dist/
+
+# Demo outputs and downloaded S3FD weights
+demo/
+model/faceDetector/s3fd/sfd_face.pth
