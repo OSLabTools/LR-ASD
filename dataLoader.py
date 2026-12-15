@@ -38,6 +38,9 @@ def load_audio(data, dataPath, numFrames, audioAug, audioSet = None):
         else:
             audio = audio
     # fps is not always 25, in order to align the visual, we modify the window and step in MFCC extraction process based on fps
+    # NICE fork note: python_speech_features rounds the step to whole samples, so at frame rates other than
+    # 25 or 50 fps the rows drift slowly against the video (0.25 % at 30 fps). Harmless for short AVA clips and
+    # kept here to reproduce the published training; lr_asd.inference.extract_mfcc uses exact row positions.
     audio = python_speech_features.mfcc(audio, 16000, numcep = 13, winlen = 0.025 * 25 / fps, winstep = 0.010 * 25 / fps)
     maxAudio = int(numFrames * 4)
     if audio.shape[0] < maxAudio:

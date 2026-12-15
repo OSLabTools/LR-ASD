@@ -21,6 +21,7 @@ import numpy as np
 import python_speech_features
 import torch
 import torch.nn as nn
+from python_speech_features import sigproc
 from scipy import signal
 
 from .model.Model import ASD_Model
@@ -100,22 +101,59 @@ def extract_mfcc(audio: np.ndarray, fps: float, n_frames: int) -> np.ndarray:
     """Audio features for `n_frames` video frames (from dataLoader.load_audio).
 
     Window and step are scaled by 25 / fps as in training, which gives 4 feature rows per video frame
-    at any frame rate; at 25 fps this equals the demo's MFCC settings. A short result is wrap-padded and
-    a long one truncated to exactly 4 * n_frames rows, as in training.
+    at any frame rate; at 25 fps this equals the demo's MFCC settings.
+
+    NICE fork changes:
+    - Feature row j starts at its exact sample position, round(j * 16000 / (4 * fps)). The authors' code
+      lets python_speech_features frame the audio, which rounds the step to whole samples (133 instead of
+      133.33 at 30 fps). Its rows then drift against the video by a fraction that accumulates over the
+      audio passed in: at 30 fps 0.25 %, i.e. 0.15 s after one minute and 2.8 s after 18.5 minutes of a
+      face track. The authors' framing is exact only where 4000 / fps is a whole number (20, 25, 40, 50,
+      80 fps, ...); there, and whenever the audio covers the frames plus one extra frame (as the NICE
+      Toolbox passes it), the result is identical to the authors' code.
+    - A row is computed if at least half of its step lies inside the audio; the end of its window is
+      zero-padded. Rows for frames the audio does not reach repeat the last computed row. The authors'
+      code makes one row too few when the audio covers exactly the frames and fills it, and any other
+      missing row, by wrapping around to the first rows of the track.
+    - The MFCC itself is python_speech_features.mfcc with its defaults.
 
     Args:
-        audio: Mono 16 kHz samples on the int16 scale (as read by scipy.io.wavfile), covering the frames.
-        fps: Video frame rate.
+        audio: Mono 16 kHz samples on the int16 scale (as read by scipy.io.wavfile), covering the frames;
+            ideally with one extra frame of audio at the end.
+        fps: Exact video frame rate, e.g. 30000 / 1001 rather than 29.97 or 30. A rounded rate drifts too.
         n_frames: Number of video frames the audio covers.
 
     Returns:
         (4 * n_frames, 13) MFCC features.
+
+    Raises:
+        ValueError: If fps is below 10000 / 512 (about 19.5 fps), where the scaled window is longer than the
+            512-point FFT and would be cut short, or if the audio does not reach the first feature row.
     """
-    mfcc = python_speech_features.mfcc(audio, 16000, numcep=13, winlen=0.025 * 25 / fps, winstep=0.010 * 25 / fps)
-    max_rows = int(n_frames * 4)
-    if mfcc.shape[0] < max_rows:
-        mfcc = np.pad(mfcc, ((0, max_rows - mfcc.shape[0]), (0, 0)), "wrap")
-    return mfcc[: int(round(n_frames * 4)), :]
+    sample_rate, nfft = 16000, 512
+    frame_len = int(sigproc.round_half_up(0.025 * 25 / fps * sample_rate))
+    if frame_len > nfft:
+        raise ValueError(f"fps {fps:g} is too low: the MFCC window of {frame_len} samples exceeds the FFT size {nfft}")
+    step = 0.010 * 25 / fps * sample_rate  # in samples, fractional at most frame rates
+    n_rows = 4 * int(n_frames)
+    if n_rows == 0:
+        return np.zeros((0, 13))
+
+    audio = np.asarray(audio, dtype=float)
+    starts = np.floor(np.arange(n_rows) * step + 0.5).astype(np.int64)  # round half up, as sigproc
+    starts = starts[starts + step / 2 <= len(audio)]
+    if len(starts) == 0:
+        raise ValueError(f"{len(audio)} audio samples do not cover the first video frame")
+    # pre-emphasis on the continuous signal; zeros after its end complete the last windows
+    samples = np.pad(sigproc.preemphasis(audio, 0.97), (0, frame_len))
+
+    # Frames laid end to end with winstep == winlen come out of python_speech_features as the same rows.
+    frames = samples[starts[:, None] + np.arange(frame_len)]
+    winlen = frame_len / sample_rate
+    feat = python_speech_features.mfcc(
+        frames.ravel(), sample_rate, winlen=winlen, winstep=winlen, numcep=13, nfft=nfft, preemph=0
+    )
+    return np.pad(feat, ((0, n_rows - len(feat)), (0, 0)), "edge")
 
 
 def smooth_track(boxes: np.ndarray, kernel_size: int = 13) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

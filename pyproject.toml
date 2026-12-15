@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lr-asd"
-version = "0.1.0"
+version = "0.2.0"
 description = "LR-ASD: Lightweight and Robust Network for Active Speaker Detection (inference package, NICE Toolbox fork)"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -17,6 +17,9 @@ dependencies = [
     "opencv-python-headless",
     "python_speech_features",
 ]
+
+[project.optional-dependencies]
+test = ["pytest"]
 
 # Ship only the model and the inference API. Training, evaluation and the demo
 # (S3FD face detector, scene detection) stay runnable from the repository root.
